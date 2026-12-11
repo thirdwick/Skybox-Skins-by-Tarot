@@ -1,10 +1,11 @@
-# Skybox Skins by Tarot
+# Skybox Skins
 
 Client-side Forge 1.8.9 mod that turns player skins into windows onto a skybox panorama. Local only; mobs and NPCs are unaffected.
 
 ## Usage
 - Middle-click a player to toggle their window. Rules are saved by username, and your own name starts disabled.
 - Includes OneConfig. Open settings with `/skyboxskins` or the OneConfig menu; reload images with `/skyboxskins reload`.
+- The **Open settings** keybind starts unbound and can be assigned in OneConfig.
 
 ## Custom skybox
 - Import images in the **Images** tab: 2:1 equirectangular or 3x2 cubemap atlas (`Optifine/MCPatcher`), from 16x16 to 8 MP.

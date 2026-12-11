@@ -20,8 +20,8 @@ repositories {
 apply plugin: 'net.minecraftforge.gradle.forge'
 
 version = '1.0.13'
-group = 'dev.projectsbytarot.skyboxskins'
-archivesBaseName = 'skybox-skins-by-tarot'
+group = "com.thirdwick.skyboxskins"
+archivesBaseName = 'skybox-skins'
 
 sourceCompatibility = targetCompatibility = '1.8'
 

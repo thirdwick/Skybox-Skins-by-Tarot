@@ -1,10 +1,13 @@
 [
   {
     "modid": "skyboxskins",
-    "name": "Skybox Skins by Tarot",
+    "name": "Skybox Skins",
     "description": "This mod changes player skins to use a configurable skybox.",
     "version": "${version}",
     "mcversion": "${mcversion}",
-    "clientSideOnly": true
+    "clientSideOnly": true,
+    "authorList": [
+      "Tarot"
+    ]
   }
 ]

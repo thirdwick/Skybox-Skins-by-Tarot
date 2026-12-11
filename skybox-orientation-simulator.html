@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Skybox Orientation Simulator</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #10151d;
+            --panel: #1a222e;
+            --panel-2: #202b39;
+            --border: #344356;
+            --text: #e8eef6;
+            --muted: #9eacbd;
+            --accent: #60d3cf;
+            --accent-2: #9c8cff;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-width: 320px;
+            background: radial-gradient(ellipse at top left, #1d3440 0, var(--bg) 42rem);
+            color: var(--text);
+            font: 14px/1.45 "Segoe UI", Arial, sans-serif;
+        }
+
+        button, input, select {
+            color: var(--text);
+            font: inherit;
+        }
+
+        button, select, .file-label {
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            background: var(--panel-2);
+            padding: 8px 11px;
+        }
+
+        button, .file-label { cursor: pointer; }
+        button:hover, select:hover, .file-label:hover { border-color: var(--accent); }
+        button:focus-visible, select:focus-visible, input:focus-visible, .file-label:focus-within {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        header {
+            padding: 22px clamp(16px, 3vw, 36px) 14px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        h1 { margin: 0 0 4px; font-size: clamp(22px, 3vw, 30px); }
+        header p { margin: 0; max-width: 900px; color: var(--muted); }
+
+        main {
+            display: grid;
+            grid-template-columns: minmax(0, 1.55fr) minmax(310px, .8fr);
+            gap: 16px;
+            padding: 0 clamp(16px, 3vw, 36px) 28px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .panel {
+            min-width: 0;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: color-mix(in srgb, var(--panel) 94%, transparent);
+            box-shadow: 0 12px 32px #0004;
+            padding: 16px;
+        }
+
+        .toolbar, .snapshots, .readouts, .view-controls, .report-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .toolbar { justify-content: space-between; margin-bottom: 12px; }
+        .file-label { display: inline-flex; align-items: center; gap: 8px; }
+        .file-label input { max-width: 235px; }
+        .file-label input::file-selector-button {
+            margin-right: 8px;
+            border: 0;
+            border-radius: 5px;
+            background: var(--accent);
+            color: #102124;
+            padding: 5px 8px;
+            cursor: pointer;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #53667c;
+            border-radius: 9px;
+            background: #070b11;
+            line-height: 0;
+        }
+
+        #view {
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 10;
+            image-rendering: pixelated;
+            cursor: grab;
+            touch-action: none;
+        }
+        #view:active { cursor: grabbing; }
+
+        .crosshair {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 18px;
+            height: 18px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            opacity: .8;
+        }
+        .crosshair::before, .crosshair::after {
+            content: "";
+            position: absolute;
+            background: white;
+            box-shadow: 0 0 3px #000;
+        }
+        .crosshair::before { left: 8px; top: 1px; width: 2px; height: 16px; }
+        .crosshair::after { left: 1px; top: 8px; width: 16px; height: 2px; }
+
+        .readouts {
+            justify-content: space-between;
+            margin: 11px 0 12px;
+            color: var(--muted);
+        }
+        .readouts strong { color: var(--accent); }
+        .snapshots { margin-bottom: 12px; }
+        .snapshots button { flex: 1 1 78px; }
+        .view-controls { margin: 12px 0 15px; }
+        .range-control {
+            display: grid;
+            grid-template-columns: 58px minmax(100px, 1fr) 42px;
+            align-items: center;
+            gap: 9px;
+            flex: 1 1 230px;
+            color: var(--muted);
+        }
+        input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+        .atlas-title, .section-title {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 0 0 9px;
+        }
+        h2 { margin: 0; font-size: 16px; }
+        .hint { color: var(--muted); font-size: 12px; }
+        #atlas {
+            display: block;
+            width: 100%;
+            max-height: 190px;
+            object-fit: contain;
+            object-position: left center;
+            background:
+                linear-gradient(45deg, #263241 25%, transparent 25%),
+                linear-gradient(-45deg, #263241 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #263241 75%),
+                linear-gradient(-45deg, transparent 75%, #263241 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+        }
+
+        .face-list { display: grid; gap: 8px; }
+        .face-row {
+            display: grid;
+            grid-template-columns: 1fr 132px auto auto;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 10px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--panel-2);
+        }
+        .face-name { font-weight: 650; }
+        .face-name small { display: block; color: var(--muted); font-weight: 400; }
+        .face-row select { width: 100%; padding: 6px 7px; }
+        .check { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
+        .check input { accent-color: var(--accent-2); }
+
+        .report-actions { margin-top: 12px; }
+        #report {
+            display: block;
+            width: 100%;
+            min-height: 102px;
+            margin-top: 9px;
+            resize: vertical;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            background: #0c1118;
+            color: #c9d6e5;
+            padding: 9px;
+            font: 12px/1.4 Consolas, monospace;
+        }
+        #status { min-height: 20px; margin: 9px 0 0; color: var(--accent); }
+        .help {
+            margin-top: 13px;
+            padding: 10px 11px;
+            border-left: 3px solid var(--accent-2);
+            background: #111923;
+            color: var(--muted);
+            border-radius: 4px;
+        }
+        .help strong { color: var(--text); }
+
+        @media (max-width: 980px) {
+            main { grid-template-columns: 1fr; }
+            .side-panel { order: 2; }
+        }
+        @media (max-width: 530px) {
+            .face-row { grid-template-columns: 1fr 110px auto auto; gap: 5px; padding: 7px; }
+            .face-name { font-size: 12px; }
+            .face-name small { font-size: 10px; }
+            .check { font-size: 11px; }
+            .toolbar { align-items: stretch; }
+            .file-label { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Skybox Orientation Simulator</h1>
+        <p>Preview a 3-column × 2-row MCPatcher/OptiFine atlas from inside the cube. Load an image, drag to look around, and adjust each face until its orientation matches your pack.</p>
+    </header>
+
+    <main>
+        <section class="panel">
+            <div class="toolbar">
+                <label class="file-label">
+                    <span>Atlas image</span>
+                    <input id="file" type="file" accept="image/*">
+                </label>
+                <button id="resetView" type="button">Reset view</button>
+            </div>
+
+            <div class="snapshots" aria-label="Snap view to face">
+                <button type="button" data-yaw="0" data-pitch="0">South</button>
+                <button type="button" data-yaw="90" data-pitch="0">East</button>
+                <button type="button" data-yaw="180" data-pitch="0">North</button>
+                <button type="button" data-yaw="270" data-pitch="0">West</button>
+                <button type="button" data-yaw="0" data-pitch="85">Top</button>
+                <button type="button" data-yaw="0" data-pitch="-85">Bottom</button>
+            </div>
+
+            <div class="canvas-wrap">
+                <canvas id="view" width="800" height="500" aria-label="Interactive inside-cube skybox preview"></canvas>
+                <span class="crosshair" aria-hidden="true"></span>
+            </div>
+
+            <div class="readouts">
+                <span id="centerFace">Center face: —</span>
+                <span>Drag to look · <strong>Arrow keys</strong> also rotate</span>
+            </div>
+
+            <div class="view-controls">
+                <label class="range-control">
+                    <span>Yaw</span>
+                    <input id="yaw" type="range" min="0" max="360" value="0">
+                    <output id="yawValue">0°</output>
+                </label>
+                <label class="range-control">
+                    <span>Pitch</span>
+                    <input id="pitch" type="range" min="-89" max="89" value="0">
+                    <output id="pitchValue">0°</output>
+                </label>
+            </div>
+
+            <div class="atlas-title">
+                <h2>Source atlas</h2>
+                <span id="imageInfo" class="hint">Demo atlas loaded</span>
+            </div>
+            <canvas id="atlas" width="600" height="400" aria-label="Source 3 by 2 atlas preview"></canvas>
+        </section>
+
+        <aside class="panel side-panel">
+            <div class="section-title">
+                <h2>Face orientation</h2>
+                <span class="hint">Transforms apply to the preview</span>
+            </div>
+            <div id="faces" class="face-list"></div>
+            <div class="help">
+                <strong>Atlas order:</strong> top row is Bottom, Top, South; bottom row is West, North, East.
+                Use the snap buttons to inspect each direction. Rotation is clockwise; flips are applied before rotation.
+            </div>
+            <div class="report-actions">
+                <button id="copyReport" type="button">Copy orientation report</button>
+                <button id="resetFaces" type="button">Reset to mod defaults</button>
+            </div>
+            <textarea id="report" readonly aria-label="Current face orientation report"></textarea>
+            <p id="status" role="status"></p>
+        </aside>
+    </main>
+
+    <script>
+        (function () {
+            "use strict";
+
+            const faces = [
+                { id: "bottom", name: "Bottom", direction: "-Y", col: 0, row: 0, color: "#4659c5" },
+                { id: "top", name: "Top", direction: "+Y", col: 1, row: 0, color: "#e14a70" },
+                { id: "south", name: "South", direction: "+Z", col: 2, row: 0, color: "#28a8ad" },
+                { id: "west", name: "West", direction: "-X", col: 0, row: 1, color: "#c7843c" },
+                { id: "north", name: "North", direction: "-Z", col: 1, row: 1, color: "#7250bd" },
+                { id: "east", name: "East", direction: "+X", col: 2, row: 1, color: "#55a94a" }
+            ];
+            const transforms = {};
+            const faceControls = document.getElementById("faces");
+            const view = document.getElementById("view");
+            const viewContext = view.getContext("2d", { alpha: false });
+            const atlasCanvas = document.getElementById("atlas");
+            const atlasContext = atlasCanvas.getContext("2d", { willReadFrequently: true });
+            const yawSlider = document.getElementById("yaw");
+            const pitchSlider = document.getElementById("pitch");
+            const yawValue = document.getElementById("yawValue");
+            const pitchValue = document.getElementById("pitchValue");
+            const centerFace = document.getElementById("centerFace");
+            const imageInfo = document.getElementById("imageInfo");
+            const report = document.getElementById("report");
+            const status = document.getElementById("status");
+
+            let atlasPixels;
+            let atlasWidth = 0;
+            let atlasHeight = 0;
+            let faceSize = 0;
+            let yaw = 0;
+            let pitch = 0;
+            let dragPoint = null;
+            let renderQueued = false;
+
+            function defaultFaceTransform(face) {
+                if (face.id === "top" || face.id === "bottom") {
+                    return { rotation: 180, flipX: false, flipY: true };
+                }
+                return { rotation: 0, flipX: false, flipY: false };
+            }
+
+            faces.forEach(function (face) {
+                transforms[face.id] = defaultFaceTransform(face);
+                const row = document.createElement("div");
+                row.className = "face-row";
+                row.innerHTML =
+                    '<div class="face-name">' + face.name + '<small>' + face.direction + '</small></div>' +
+                    '<select aria-label="' + face.name + ' rotation">' +
+                    '<option value="0">0°</option><option value="90">90°</option>' +
+                    '<option value="180">180°</option><option value="270">270°</option></select>' +
+                    '<label class="check"><input type="checkbox" data-flip="x"> H</label>' +
+                    '<label class="check"><input type="checkbox" data-flip="y"> V</label>';
+                const rotationSelect = row.querySelector("select");
+                const flipInputs = row.querySelectorAll("input");
+                rotationSelect.value = String(transforms[face.id].rotation);
+                flipInputs[0].checked = transforms[face.id].flipX;
+                flipInputs[1].checked = transforms[face.id].flipY;
+                rotationSelect.addEventListener("change", function (event) {
+                    transforms[face.id].rotation = Number(event.target.value);
+                    queueRender();
+                });
+                flipInputs.forEach(function (checkbox) {
+                    checkbox.addEventListener("change", function (event) {
+                        transforms[face.id][event.target.dataset.flip === "x" ? "flipX" : "flipY"] =
+                            event.target.checked;
+                        queueRender();
+                    });
+                });
+                faceControls.appendChild(row);
+            });
+
+            function makeDemoAtlas() {
+                const size = 200;
+                atlasCanvas.width = size * 3;
+                atlasCanvas.height = size * 2;
+                atlasContext.textAlign = "center";
+                atlasContext.textBaseline = "middle";
+                atlasContext.font = "bold 21px Segoe UI, Arial";
+                faces.forEach(function (face) {
+                    const x = face.col * size;
+                    const y = face.row * size;
+                    atlasContext.fillStyle = face.color;
+                    atlasContext.fillRect(x, y, size, size);
+                    atlasContext.strokeStyle = "#fff9";
+                    atlasContext.lineWidth = 3;
+                    atlasContext.strokeRect(x + 2, y + 2, size - 4, size - 4);
+                    atlasContext.fillStyle = "#fff";
+                    atlasContext.fillText(face.name.toUpperCase(), x + size / 2, y + size / 2);
+                    atlasContext.font = "15px Segoe UI, Arial";
+                    atlasContext.fillText("UP ↑   RIGHT →", x + size / 2, y + size / 2 + 32);
+                    atlasContext.font = "bold 21px Segoe UI, Arial";
+                });
+                setAtlasPixels(atlasContext.getImageData(0, 0, atlasCanvas.width, atlasCanvas.height),
+                    "Demo atlas · 600 × 400");
+            }
+
+            function setAtlasPixels(imageData, label) {
+                atlasPixels = imageData.data;
+                atlasWidth = imageData.width;
+                atlasHeight = imageData.height;
+                faceSize = Math.min(Math.floor(atlasWidth / 3), Math.floor(atlasHeight / 2));
+                imageInfo.textContent = label + " · face cell " + faceSize + " px";
+                render();
+            }
+
+            function clamp(value, min, max) {
+                return Math.max(min, Math.min(max, value));
+            }
+
+            function transformedUv(face, u, v) {
+                const transform = transforms[face.id];
+                if (transform.flipX) u = 1 - u;
+                if (transform.flipY) v = 1 - v;
+                switch (transform.rotation) {
+                    case 90: return { u: v, v: 1 - u };
+                    case 180: return { u: 1 - u, v: 1 - v };
+                    case 270: return { u: 1 - v, v: u };
+                    default: return { u: u, v: v };
+                }
+            }
+
+            function directionToFaceUv(dx, dy, dz) {
+                const ax = Math.abs(dx);
+                const ay = Math.abs(dy);
+                const az = Math.abs(dz);
+                let face;
+                let major;
+                let sc;
+                let tc;
+
+                if (ax >= ay && ax >= az) {
+                    major = ax;
+                    if (dx > 0) {
+                        face = faces[5];
+                        sc = dz;
+                    } else {
+                        face = faces[3];
+                        sc = -dz;
+                    }
+                    tc = -dy;
+                } else if (ay >= ax && ay >= az) {
+                    major = ay;
+                    if (dy > 0) {
+                        face = faces[1];
+                        sc = -dx;
+                        tc = -dz;
+                    } else {
+                        face = faces[0];
+                        sc = -dx;
+                        tc = dz;
+                    }
+                } else {
+                    major = az;
+                    if (dz > 0) {
+                        face = faces[2];
+                        sc = -dx;
+                    } else {
+                        face = faces[4];
+                        sc = dx;
+                    }
+                    tc = -dy;
+                }
+
+                return {
+                    face: face,
+                    u: 0.5 * (sc / major + 1),
+                    v: 0.5 * (tc / major + 1)
+                };
+            }
+
+            function getViewBasis() {
+                const pitchRad = pitch * Math.PI / 180;
+                const yawRad = yaw * Math.PI / 180;
+                return {
+                    fov: Math.tan(70 * Math.PI / 360),
+                    aspect: view.width / view.height,
+                    sinPitch: Math.sin(pitchRad),
+                    cosPitch: Math.cos(pitchRad),
+                    sinYaw: Math.sin(yawRad),
+                    cosYaw: Math.cos(yawRad)
+                };
+            }
+
+            function directionForScreen(x, y, basis) {
+                const nx = -((x + 0.5) / view.width * 2 - 1) * basis.aspect * basis.fov;
+                const ny = (1 - (y + 0.5) / view.height * 2) * basis.fov;
+                const localY = ny * basis.cosPitch + basis.sinPitch;
+                const localZ = basis.cosPitch - ny * basis.sinPitch;
+                const dx = nx * basis.cosYaw + localZ * basis.sinYaw;
+                const dz = -nx * basis.sinYaw + localZ * basis.cosYaw;
+                return { x: dx, y: localY, z: dz };
+            }
+
+            function render() {
+                if (!atlasPixels || faceSize < 1) return;
+                const basis = getViewBasis();
+                const output = viewContext.createImageData(view.width, view.height);
+                for (let y = 0; y < view.height; y++) {
+                    for (let x = 0; x < view.width; x++) {
+                        const direction = directionForScreen(x, y, basis);
+                        const sample = directionToFaceUv(direction.x, direction.y, direction.z);
+                        const uv = transformedUv(sample.face, sample.u, sample.v);
+                        const sx = sample.face.col * faceSize +
+                            clamp(Math.floor(uv.u * faceSize), 0, faceSize - 1);
+                        const sy = sample.face.row * faceSize +
+                            clamp(Math.floor(uv.v * faceSize), 0, faceSize - 1);
+                        const sourceIndex = (sy * atlasWidth + sx) * 4;
+                        const targetIndex = (y * view.width + x) * 4;
+                        output.data[targetIndex] = atlasPixels[sourceIndex];
+                        output.data[targetIndex + 1] = atlasPixels[sourceIndex + 1];
+                        output.data[targetIndex + 2] = atlasPixels[sourceIndex + 2];
+                        output.data[targetIndex + 3] = 255;
+                    }
+                }
+                viewContext.putImageData(output, 0, 0);
+                updateReadout(basis);
+                updateReport(basis);
+                renderQueued = false;
+            }
+
+            function queueRender() {
+                if (renderQueued) return;
+                renderQueued = true;
+                requestAnimationFrame(render);
+            }
+
+            function updateReadout(basis) {
+                const direction = directionForScreen(view.width / 2, view.height / 2, basis);
+                const sample = directionToFaceUv(direction.x, direction.y, direction.z);
+                centerFace.innerHTML = "Center face: <strong>" + sample.face.name +
+                    " (" + sample.face.direction + ")</strong>";
+                yawSlider.value = String(((yaw % 360) + 360) % 360);
+                pitchSlider.value = String(clamp(pitch, -89, 89));
+                yawValue.value = Math.round(((yaw % 360) + 360) % 360) + "°";
+                pitchValue.value = Math.round(pitch) + "°";
+            }
+
+            function updateReport(basis) {
+                const direction = directionForScreen(view.width / 2, view.height / 2, basis);
+                const data = {
+                    atlas: {
+                        width: atlasWidth,
+                        height: atlasHeight,
+                        faceSize: faceSize,
+                        layout: [
+                            ["Bottom", "Top", "South"],
+                            ["West", "North", "East"]
+                        ]
+                    },
+                    view: {
+                        yaw: Math.round(yaw),
+                        pitch: Math.round(pitch),
+                        centerFace: directionToFaceUv(direction.x, direction.y, direction.z).face.name
+                    },
+                    faces: {}
+                };
+                faces.forEach(function (face) {
+                    data.faces[face.name] = {
+                        rotationClockwise: transforms[face.id].rotation,
+                        flipHorizontal: transforms[face.id].flipX,
+                        flipVertical: transforms[face.id].flipY
+                    };
+                });
+                report.value = JSON.stringify(data, null, 2);
+            }
+
+            document.getElementById("file").addEventListener("change", function (event) {
+                const file = event.target.files && event.target.files[0];
+                if (!file) return;
+                const image = new Image();
+                image.onload = function () {
+                    atlasCanvas.width = image.naturalWidth;
+                    atlasCanvas.height = image.naturalHeight;
+                    atlasContext.clearRect(0, 0, atlasCanvas.width, atlasCanvas.height);
+                    atlasContext.drawImage(image, 0, 0);
+                    setAtlasPixels(atlasContext.getImageData(0, 0, atlasCanvas.width, atlasCanvas.height),
+                        file.name + " · " + image.naturalWidth + " × " + image.naturalHeight);
+                    URL.revokeObjectURL(image.src);
+                    status.textContent = image.naturalWidth / 3 === image.naturalHeight / 2
+                        ? "Loaded a square-cell 3×2 atlas."
+                        : "Loaded. For a 3×2 atlas, width ÷ 3 and height ÷ 2 should be nearly equal.";
+                };
+                image.onerror = function () {
+                    status.textContent = "Could not read that image.";
+                };
+                image.src = URL.createObjectURL(file);
+            });
+
+            document.querySelectorAll("[data-yaw]").forEach(function (button) {
+                button.addEventListener("click", function () {
+                    yaw = Number(button.dataset.yaw);
+                    pitch = Number(button.dataset.pitch);
+                    queueRender();
+                });
+            });
+
+            yawSlider.addEventListener("input", function () {
+                yaw = Number(yawSlider.value);
+                queueRender();
+            });
+            pitchSlider.addEventListener("input", function () {
+                pitch = Number(pitchSlider.value);
+                queueRender();
+            });
+
+            view.addEventListener("pointerdown", function (event) {
+                dragPoint = { x: event.clientX, y: event.clientY };
+                view.setPointerCapture(event.pointerId);
+            });
+            view.addEventListener("pointermove", function (event) {
+                if (!dragPoint) return;
+                const scale = 180 / view.clientWidth;
+                yaw += (event.clientX - dragPoint.x) * scale;
+                pitch = clamp(pitch - (event.clientY - dragPoint.y) * scale, -89, 89);
+                dragPoint = { x: event.clientX, y: event.clientY };
+                queueRender();
+            });
+            view.addEventListener("pointerup", function () { dragPoint = null; });
+            view.addEventListener("pointercancel", function () { dragPoint = null; });
+
+            document.addEventListener("keydown", function (event) {
+                if (event.target instanceof HTMLInputElement ||
+                    event.target instanceof HTMLSelectElement ||
+                    event.target instanceof HTMLTextAreaElement) return;
+                const step = event.shiftKey ? 15 : 5;
+                if (event.key === "ArrowLeft") yaw -= step;
+                else if (event.key === "ArrowRight") yaw += step;
+                else if (event.key === "ArrowUp") pitch = clamp(pitch + step, -89, 89);
+                else if (event.key === "ArrowDown") pitch = clamp(pitch - step, -89, 89);
+                else return;
+                event.preventDefault();
+                queueRender();
+            });
+
+            document.getElementById("resetView").addEventListener("click", function () {
+                yaw = 0;
+                pitch = 0;
+                queueRender();
+            });
+
+            document.getElementById("resetFaces").addEventListener("click", function () {
+                faces.forEach(function (face, index) {
+                    transforms[face.id] = defaultFaceTransform(face);
+                    const row = faceControls.children[index];
+                    row.querySelector("select").value = String(transforms[face.id].rotation);
+                    row.querySelectorAll("input").forEach(function (input) {
+                        input.checked = transforms[face.id][input.dataset.flip === "x" ? "flipX" : "flipY"];
+                    });
+                });
+                queueRender();
+            });
+
+            document.getElementById("copyReport").addEventListener("click", function () {
+                report.focus();
+                report.select();
+                try {
+                    document.execCommand("copy");
+                    status.textContent = "Orientation report copied.";
+                } catch (error) {
+                    status.textContent = "Select and copy the report text.";
+                }
+            });
+
+            makeDemoAtlas();
+        }());
+    </script>
+</body>
+</html>
